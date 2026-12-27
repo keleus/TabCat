@@ -17,6 +17,12 @@ export function bindEngines() {
   });
   $('#engineMenu').addEventListener('click', event => { const button = event.target.closest('[data-engine]'); if (button) selectEngine(button.dataset.engine); });
   $('#searchForm').addEventListener('submit', performSearch);
+  $('.search-clear').addEventListener('click', () => {
+    const input = $('#searchInput');
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  });
   $('#addEngineButton').addEventListener('click', () => { $('#engineForm').reset(); $('#engineUrl').setCustomValidity(''); $('#engineModal').showModal(); });
   $('#engineForm').addEventListener('submit', saveEngine);
   $('#engineList').addEventListener('click', managerClick);

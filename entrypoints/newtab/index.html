@@ -38,6 +38,11 @@
           <span id="engineIcon">G</span><span data-icon="chevronDown"></span>
         </button>
         <input id="searchInput" type="search" autocomplete="off" placeholder="搜索，或输入网址" aria-label="搜索内容" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestionList" />
+        <button class="search-clear" type="button" aria-label="清空搜索内容">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M5 5l14 14M19 5L5 19" />
+          </svg>
+        </button>
         <button class="search-button" type="submit" aria-label="搜索"><span data-icon="search"></span></button>
         <ul class="suggestions" id="suggestionList" role="listbox" aria-label="搜索建议" hidden></ul>
         <div class="engine-menu" id="engineMenu" hidden></div>

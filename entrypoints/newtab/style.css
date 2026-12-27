@@ -64,6 +64,11 @@ svg { display: block; width: 20px; height: 20px; flex-shrink: 0; }
 .engine-button [data-icon] svg { width: 12px; height: 12px; color: #b3b8c0; }
 .search input { width: 100%; min-width: 0; height: 100%; padding: 0 6px; outline: none; border: 0; background: transparent; color: #434950; font-size: 14px; }
 .search input::placeholder { color: #a2a7ae; font-weight: 300; }
+.search input::-webkit-search-cancel-button { appearance: none; }
+.search input:placeholder-shown + .search-clear { display: none; }
+.search-clear { flex: 0 0 36px; height: 36px; padding: 0; display: grid; place-items: center; color: #747e8a; border-radius: 50%; }
+.search-clear svg { width: 24px; height: 24px; }
+.search-clear:is(:hover, :focus-visible) { color: #4a6f9d; background: #4a6f9d12; }
 .search-button { height: 100%; width: 54px; flex: 0 0 54px; padding: 0; display: grid; place-items: center; color: #9ba1aa; border-radius: 0 var(--search-radius) var(--search-radius) 0; }
 .search-button:hover { color: #4a6f9d; }
 .engine-menu { position: absolute; left: 0; top: calc(100% + 9px); min-width: 190px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; color: var(--text); box-shadow: 0 10px 35px #10263826; }
