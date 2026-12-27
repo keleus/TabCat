@@ -104,7 +104,32 @@ pnpm build
 pnpm release              # 补丁版本 +1；也可传 minor、major 或具体版本号，加 --dry-run 只检查不推送
 ```
 
-脚本在 `main` 上确认工作区干净且不落后远端，跑测试和打包，然后更新 `package.json` 版本、提交、打 `vX.Y.Z` 标签并推送。标签触发 `.github/workflows/release.yml`：测试、打包并创建 GitHub Release，附上扩展 ZIP。上架 Chrome 应用商店时，从 Release 下载 ZIP 到开发者信息中心手动上传。
+脚本在 `main` 上确认工作区干净且不落后远端，跑测试和打包，然后更新 `package.json` 版本、提交、打 `vX.Y.Z` 标签并推送。标签触发 [Release 工作流](../.github/workflows/release.yml)。它校验版本、测试、打包并创建 GitHub Release，随后用同一份 ZIP 向 Chrome 应用商店提交更新。审核通过后自动发布。普通推送和 PR 不会送审。
+
+### 首次配置 Chrome 应用商店自动送审
+
+1. 按 [Chrome 服务账号指南](https://developer.chrome.com/docs/webstore/service-accounts) 在 Google Cloud 启用 Chrome Web Store API，创建服务账号，在商店开发者信息中心的「账号」页关联该账号的邮箱。
+2. 在仓库的 Settings → Secrets and variables → Actions 中添加以下 Repository secrets。扩展 ID 已固定为 TabCat 的 `hgblemcigdpgbhdmkhfoeicmpnhkmngg`。
+
+| Secret | 取值 |
+| --- | --- |
+| `CHROME_PUBLISHER_ID` | 商店开发者信息中心「发布者 → 设置」中的发布者 ID |
+| `CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL` | 服务账号 JSON 中的 `client_email` |
+| `CHROME_SERVICE_ACCOUNT_PRIVATE_KEY` | JSON 中的 `private_key`，保留 PEM 首尾行和实际换行，可用 `jq -r .private_key` 提取 |
+
+三项均未设置时，工作流会警告并跳过送审。只配置部分或送审失败时，`submit` 任务报错，已创建的 GitHub Release 仍可下载。重试前先在商店确认该版本尚未送审，再单独重新运行 `submit` 任务。
+
+在 GitHub 的 Actions → Release 中选择「Run workflow」并指定 `main`，可以用仓库凭据验证商店访问权限、查询审核状态。手动运行不会创建 Release、上传或送审。
+
+### 本地验证与手动送审
+
+将同名凭据放入环境变量或已被 Git 忽略的 `.env.submit`，多行私钥用双引号包裹。不要将密钥文件提交到仓库。详见 [WXT 发布指南](https://wxt.dev/guide/essentials/publishing.html)。
+
+```bash
+pnpm zip                # 生成当前版本的 ZIP
+pnpm submit --dry-run   # 检查 ZIP 和商店授权，不上传
+pnpm submit             # 仅需手动送审时执行，会上传当前版本的 ZIP 并提交审核
+```
 
 ## 目录
 

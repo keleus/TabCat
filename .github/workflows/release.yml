@@ -1,9 +1,10 @@
 name: Release
 
-# 由 `pnpm release` 推送的 v* 标签触发：测试、打包，并创建附带 ZIP 的 GitHub Release。
+# 由 pnpm release 推送的 v* 标签触发，GitHub 和 Chrome 应用商店使用同一份 ZIP。
 on:
   push:
     tags: ['v*']
+  workflow_dispatch: # 仅验证商店凭据和查询状态，不创建 Release 或上传
 
 concurrency:
   group: release-${{ github.ref }}
@@ -30,7 +31,7 @@ jobs:
         id: version
         run: |
           version="$(node -p 'require("./package.json").version')"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "v$version" != "$GITHUB_REF_NAME" ]]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
             exit 1
           fi
@@ -49,6 +50,7 @@ jobs:
           if-no-files-found: error
 
   github-release:
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -68,4 +70,51 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "$ZIP" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi
+
+  submit:
+    needs: [build, github-release]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' || needs.github-release.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tabcat-chrome
+          path: output
+
+      - name: Check Chrome Web Store access and submit only for tags
+        env:
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$CHROME_PUBLISHER_ID$CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL$CHROME_SERVICE_ACCOUNT_PRIVATE_KEY" ]]; then
+            echo "::warning::Chrome Web Store submission skipped. Configure the secrets listed in docs/guide.md."
+            exit 0
+          fi
+          if [[ -z "$CHROME_PUBLISHER_ID" || -z "$CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL" || -z "$CHROME_SERVICE_ACCOUNT_PRIVATE_KEY" ]]; then
+            echo "::error::Incomplete Chrome Web Store credentials. See docs/guide.md."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]]; then
+            pnpm submit
+            pnpm submit status || echo "::warning::Submitted, but could not read the updated review status."
+          else
+            pnpm submit --dry-run
+            pnpm submit status
           fi
