@@ -14,8 +14,14 @@ export function bindSync() {
     void chooseMode();
   });
   button.addEventListener('click', () => run(syncNow));
+  $('#syncRepair').addEventListener('click', () => {
+    if (!window.confirm('这会用本机配置替换云端备份，并影响其他设备。请先导出备份，确认本机配置完整。确定要覆盖吗？')) return;
+    $('#syncModeModal').close();
+    run(() => setSyncEnabled(true, 'repair'), '已用本机配置修复云端并开启同步');
+  });
   $('#syncModeForm').addEventListener('submit', event => {
     event.preventDefault();
+    if (event.submitter?.value === 'recheck') return void chooseMode();
     $('#syncModeModal').close();
     if (event.submitter?.value !== 'confirm') return;
     const mode = $('#syncModes').hidden ? 'local' : new FormData($('#syncModeForm')).get('syncMode');
@@ -34,18 +40,25 @@ async function chooseMode() {
   try { peek = await peekSync(); } catch (error) { showStatus(`同步失败：${error.message}`, true); return; }
   const summary = $('#syncModeSummary'), confirm = $('#syncModeConfirm');
   $('#syncModes').hidden = peek.remote !== 'ready';
-  confirm.hidden = peek.remote === 'incomplete';
+  const dialog = $('#syncModeModal');
+  $('#syncRepair').hidden = peek.remote !== 'incomplete' || !dialog.open;
+  confirm.value = peek.remote === 'incomplete' ? 'recheck' : 'confirm';
   if (peek.remote === 'ready') {
     summary.textContent = `浏览器同步里已有 TabCat 的配置：${peek.sites} 个网站、${peek.widgets} 个小组件，配置修改于 ${formatTime(peek.updated)}。选择如何与本机合并：`;
     confirm.textContent = '开启同步';
     $('#syncModeForm').elements.syncMode.value = 'merge';
   } else if (peek.remote === 'incomplete') {
-    summary.textContent = '正在从浏览器账号下载其他设备的配置，还没下载完整。请过一两分钟再开启。';
+    summary.textContent = incompleteMessage(peek.reason) + ' 本机配置已保留。请稍后重新检查，或在配置完整的设备上导出备份。';
+    confirm.textContent = '重新检查';
   } else {
     summary.textContent = '浏览器同步里还没有 TabCat 的配置，开启后会上传本机配置。如果其他电脑已经开启过同步，它的配置可能还没下载到这台电脑，建议等一两分钟后再开启，以免覆盖。';
     confirm.textContent = '上传本机配置';
   }
-  $('#syncModeModal').showModal();
+  if (!dialog.open) dialog.showModal();
+}
+
+function incompleteMessage(reason) {
+  return reason === 'mismatch' ? '云端配置的内容与版本校验值不一致。' : '浏览器还缺少部分云端配置。';
 }
 
 async function run(action, message) {
@@ -68,6 +81,7 @@ function render(settings = {}) {
   $('#syncNow').hidden = !enabled; $('#syncNow').disabled = false;
   status.classList.toggle('error', enabled && Boolean(settings.error));
   if (!enabled) status.textContent = '未开启。开启后自动同步配置，冲突时保留最近修改的内容；重复网址只保留一个。';
+  else if (settings.waiting) status.textContent = incompleteMessage(settings.waiting) + ' 已暂停上传，收到完整配置后会自动继续。';
   else if (settings.error) status.textContent = `同步失败：${settings.error}。${settings.retries > SYNC_RETRY_DELAYS.length ? '已停止自动重试，下次修改或点「立即同步」时再试。' : '稍后会自动重试。'}`;
   else if (!settings.lastSync) status.textContent = '正在同步…';
   else status.textContent = `${settings.lastModified ? `配置修改：${formatTime(settings.lastModified)} · ` : ''}上次同步：${formatTime(settings.lastSync)}`;

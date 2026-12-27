@@ -49,7 +49,7 @@ async function importBackup() {
     $('#importKeepIconsRow').hidden = !summary.infinityIcons?.sites;
     showWarnings(result);
     $('#importPreviewModal').showModal();
-  } catch (error) { pendingImportText = ''; showStatus(error.message || '导入失败', true); }
+  } catch (error) { pendingImportText = ''; showStatus(`${file.name}：${error.message || '导入失败'}`, true); }
   finally { $('#backupFile').value = ''; }
 }
 

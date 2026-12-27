@@ -185,3 +185,9 @@ test('backup restores deletions, typography and percent radii without migrating 
   assert.deepEqual(restored.sites, []); assert.equal(restored.iconRadius, 25);
   assert.equal(restored.iconTextSize, 38); assert.equal(restored.iconTextWeight, 700); assert.equal(restored.iconTextFont, 'serif');
 });
+
+test('import distinguishes credentials, unknown versions and missing TabCat state', () => {
+  assert.throws(() => inspectBackup('{"type":"service_account","private_key":"dummy"}'), /密钥文件.*tabcat-backup/);
+  assert.throws(() => inspectBackup('{"format":"tabcat","version":2}'), /备份版本/);
+  assert.throws(() => inspectBackup('{"format":"tabcat","version":1}'), /缺少配置/);
+});

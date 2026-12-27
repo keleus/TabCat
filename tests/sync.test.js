@@ -473,3 +473,78 @@ test('resolving a local icon does not override a newer remote icon during a newe
   assert.equal(laptop.state().accentColor, '#abcdef');
   assert.equal(laptopArea.data[SYNC_META].updated, 3000);
 });
+
+test('Chrome reordering stored keys does not make a sync event upload its own changes', async () => {
+  let writes = 0;
+  const shared = fakeArea(() => writes++);
+  const local = fakeArea();
+  const persisted = value => JSON.parse(JSON.stringify(value, (_, item) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item));
+  local.set = async items => Object.assign(local.data, persisted(items));
+  const own = device(shared, normalizeState({ widgets: [{ type: 'note', id: 'a', text: 'abc' }] }), { local });
+  await own.sync.setEnabled(true);
+  const updated = local.data[STATE_UPDATED];
+  for (let i = 0; i < 5; i++) await own.sync.reconcile();
+  assert.equal(writes, 1);
+  assert.equal(local.data[STATE_UPDATED], updated);
+  await own.edit({ sites: own.state().sites.toReversed() });
+  await own.sync.reconcile();
+  await own.sync.reconcile();
+  assert.equal(writes, 2);
+});
+
+test('minute quota cooldown survives change notifications and worker restarts', async () => {
+  let time = 1000, attempts = 0;
+  const shared = fakeArea();
+  const own = device(shared, normalizeState({}), { now: () => time });
+  await own.sync.setEnabled(true);
+  const write = shared.set;
+  shared.set = async items => {
+    if (++attempts === 1) throw new Error('This request exceeds the MAX_WRITE_OPERATIONS_PER_MINUTE quota.');
+    await write(items);
+  };
+  await own.edit({ iconSize: 100 });
+  await own.sync.reconcile();
+  assert.equal((await own.sync.settings()).retryAfter, 61000);
+  const next = device(shared, undefined, { local: own.local, now: () => time });
+  await next.edit({ iconSize: 105 });
+  await next.sync.reconcile();
+  assert.equal(attempts, 1);
+  time = 61001;
+  await next.sync.reconcile({ retry: true });
+  assert.equal(attempts, 2);
+  assert.equal((await next.sync.settings()).error, '');
+  assert.equal((await decodePayload(shared.data['tabcatSync:0'])).iconSize, 105);
+});
+
+test('orphan chunks are not empty; explicit repair cannot replace a newly complete revision', async () => {
+  const shared = fakeArea();
+  const own = device(shared, normalizeState({ iconSize: 105 }));
+  shared.data['tabcatSync:0'] = 'orphan';
+  assert.deepEqual(await own.sync.peek(), { remote: 'incomplete', reason: 'missing' });
+  await assert.rejects(own.sync.setEnabled(true, 'local'), /还没下载完整/);
+  assert.equal(shared.data['tabcatSync:0'], 'orphan');
+  await own.sync.setEnabled(true, 'repair');
+  assert.equal((await own.sync.peek()).remote, 'ready');
+  const other = device(shared, normalizeState({ iconSize: 75 }));
+  const meta = shared.data[SYNC_META];
+  shared.data[SYNC_META] = { ...meta, hash: 'stale' };
+  assert.deepEqual(await other.sync.peek(), { remote: 'incomplete', reason: 'mismatch' });
+  shared.data[SYNC_META] = meta;
+  await assert.rejects(other.sync.setEnabled(true, 'repair'), /云端配置已变化/);
+  assert.equal(shared.data[SYNC_META].rev, meta.rev);
+});
+
+test('local wallpaper does not cause alternating uploads between two idle devices', async () => {
+  let writes = 0;
+  const shared = fakeArea(() => writes++);
+  const left = device(shared, normalizeState({ background: 'local', backgroundLocal: wallpaper }));
+  const right = device(shared, normalizeState({ background: 'bing' }));
+  await right.sync.setEnabled(true);
+  await left.sync.setEnabled(true, 'remote');
+  for (let i = 0; i < 4; i++) { await left.sync.reconcile(); await right.sync.reconcile(); }
+  assert.equal(writes, 1);
+  assert.equal(left.state().background, 'local');
+  assert.equal(right.state().background, 'bing');
+});
