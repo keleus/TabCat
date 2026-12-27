@@ -111,6 +111,9 @@ jobs:
             echo "::error::Incomplete Chrome Web Store credentials. See docs/guide.md."
             exit 1
           fi
+          # Accept PEM and the escaped private_key value copied from Google's JSON.
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY="$(node scripts/normalize-store-key.mjs)"
+          echo "::add-mask::${CHROME_SERVICE_ACCOUNT_PRIVATE_KEY//$'\n'/%0A}"
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]]; then
             pnpm submit
             pnpm submit status || echo "::warning::Submitted, but could not read the updated review status."
